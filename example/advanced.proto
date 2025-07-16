@@ -1,0 +1,200 @@
+syntax = "proto3";
+
+package example;
+
+option go_package = "github.com/piaofutong/protoc-gen-gostruct/example/gen";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/any.proto";
+import "google/protobuf/struct.proto";
+
+// 复杂枚举场景
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_LOW = 1;
+  PRIORITY_MEDIUM = 2;
+  PRIORITY_HIGH = 3;
+  PRIORITY_CRITICAL = 4;
+}
+
+enum Category {
+  CATEGORY_UNSPECIFIED = 0;
+  CATEGORY_WORK = 1;
+  CATEGORY_PERSONAL = 2;
+  CATEGORY_URGENT = 3;
+}
+
+// 复杂消息结构
+message Project {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  Priority priority = 4;
+  repeated Category categories = 5;
+  repeated Task tasks = 6;
+  ProjectMetadata metadata = 7;
+  repeated Member members = 8;
+  map<string, string> labels = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  google.protobuf.Any custom_data = 12;
+  google.protobuf.Struct settings = 13;
+  
+  // 嵌套枚举
+  enum ProjectStatus {
+    PROJECT_STATUS_UNSPECIFIED = 0;
+    PROJECT_STATUS_PLANNING = 1;
+    PROJECT_STATUS_IN_PROGRESS = 2;
+    PROJECT_STATUS_ON_HOLD = 3;
+    PROJECT_STATUS_COMPLETED = 4;
+    PROJECT_STATUS_CANCELLED = 5;
+  }
+  
+  ProjectStatus status = 14;
+  
+  // 深度嵌套消息
+  message ProjectMetadata {
+    string version = 1;
+    repeated string tags = 2;
+    map<string, MetadataValue> custom_fields = 3;
+    
+    message MetadataValue {
+      oneof value {
+        string string_value = 1;
+        int64 int_value = 2;
+        bool bool_value = 3;
+        double double_value = 4;
+      }
+    }
+  }
+}
+
+// 任务消息
+message Task {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  Priority priority = 4;
+  repeated Category categories = 5;
+  TaskStatus status = 6;
+  repeated Subtask subtasks = 7;
+  repeated Comment comments = 8;
+  repeated Attachment attachments = 9;
+  Assignment assignment = 10;
+  google.protobuf.Timestamp due_date = 11;
+  repeated string dependencies = 12;
+  map<string, string> custom_properties = 13;
+  
+  enum TaskStatus {
+    TASK_STATUS_UNSPECIFIED = 0;
+    TASK_STATUS_TODO = 1;
+    TASK_STATUS_IN_PROGRESS = 2;
+    TASK_STATUS_REVIEW = 3;
+    TASK_STATUS_DONE = 4;
+  }
+  
+  message Subtask {
+    string id = 1;
+    string title = 2;
+    bool completed = 3;
+    google.protobuf.Timestamp completed_at = 4;
+  }
+  
+  message Comment {
+    string id = 1;
+    string author_id = 2;
+    string content = 3;
+    google.protobuf.Timestamp created_at = 4;
+    repeated string mentions = 5;
+  }
+  
+  message Attachment {
+    string id = 1;
+    string filename = 2;
+    string mime_type = 3;
+    int64 size_bytes = 4;
+    string url = 5;
+  }
+  
+  message Assignment {
+    string assignee_id = 1;
+    string assigner_id = 2;
+    google.protobuf.Timestamp assigned_at = 3;
+    repeated string reviewer_ids = 4;
+  }
+}
+
+// 成员信息
+message Member {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+  MemberRole role = 4;
+  repeated Permission permissions = 5;
+  MemberProfile profile = 6;
+  repeated string team_ids = 7;
+  
+  enum MemberRole {
+    MEMBER_ROLE_UNSPECIFIED = 0;
+    MEMBER_ROLE_VIEWER = 1;
+    MEMBER_ROLE_CONTRIBUTOR = 2;
+    MEMBER_ROLE_ADMIN = 3;
+    MEMBER_ROLE_OWNER = 4;
+  }
+  
+  enum Permission {
+    PERMISSION_UNSPECIFIED = 0;
+    PERMISSION_READ = 1;
+    PERMISSION_WRITE = 2;
+    PERMISSION_DELETE = 3;
+    PERMISSION_ADMIN = 4;
+  }
+  
+  message MemberProfile {
+    string display_name = 1;
+    string avatar_url = 2;
+    string bio = 3;
+    string timezone = 4;
+    repeated string skills = 5;
+    ContactInfo contact = 6;
+    
+    message ContactInfo {
+      string phone = 1;
+      string slack_id = 2;
+      repeated SocialLink social_links = 3;
+      
+      message SocialLink {
+        string platform = 1;
+        string url = 2;
+        bool verified = 3;
+      }
+    }
+  }
+}
+
+// 只包含基本类型的简单消息（适合直接赋值）
+message SimpleConfig {
+  string name = 1;
+  int32 port = 2;
+  bool enabled = 3;
+  double timeout = 4;
+  repeated string hosts = 5;
+  repeated int32 ports = 6;
+}
+
+// 只包含枚举的消息（适合直接赋值）
+message StatusConfig {
+  Priority default_priority = 1;
+  Category default_category = 2;
+  repeated Priority allowed_priorities = 3;
+  repeated Category allowed_categories = 4;
+}
+
+// 混合类型消息（需要二次赋值）
+message MixedMessage {
+  string name = 1;
+  Priority priority = 2;
+  repeated Category categories = 3;
+  Task main_task = 4;
+  repeated Member members = 5;
+}

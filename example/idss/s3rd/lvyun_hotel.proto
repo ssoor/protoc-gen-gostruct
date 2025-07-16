@@ -1,0 +1,168 @@
+syntax = "proto3";
+
+package idss;
+
+import "google/protobuf/timestamp.proto";
+
+//path 表示生成的go文件的存放地址，会自动生成目录的。
+//name 表示生成的go文件所属的包名
+option go_package = "odas/cmd/idss/grpc/s3rd;s3rd";
+
+// 定义分时预约服务
+service LvyunHotelService {
+  // 酒店入住人数
+  rpc Occupancy(OccupancyRequest) returns (OccupancyResponse) {}
+
+  // 酒店每日指标数据 - RmSaleReportDateList
+  rpc RmSaleSummary(RmSaleSummaryRequest) returns (RmSaleSummaryResponse) {}
+
+  // 按酒店区分指标数据 - RmSaleReportList
+  rpc RmSaleSummaryByBind(RmSaleSummaryByBindRequest) returns (RmSaleSummaryByBindResponse) {}
+
+  // 酒店订单统计数据 - RmOrderDateList
+  rpc RmOrderSummary(RmOrderSummaryRequest) returns (RmOrderSummaryResponse) {}
+
+  // 酒店预定来源统计 - RevenueReportSummary
+  rpc RevenueSummaryByCodeCategory(RevenueSummaryByCodeCategoryRequest) returns (RevenueSummaryByCodeCategoryResponse) {}
+}
+
+// 定义 OccupancyRequest 消息
+message OccupancyRequest {
+  repeated int64 sid = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+}
+
+// 定义 OccupancyResponse 消息
+message OccupancyResponse {
+  int64 occupancy = 1;
+}
+
+// 定义 RmSaleReportDateListRequest 消息
+message RmSaleSummaryRequest {
+  repeated int64 sid = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+}
+
+// 定义 RmSaleReportDateListRequest 消息
+message RmSaleSummaryResponse {
+  RmSaleSummary total = 1;
+  repeated RmSaleReportList list = 2;
+}
+
+// 定义 RmSaleReportListRequest 消息
+message RmSaleSummaryByBindRequest {
+  repeated int64 sid = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+}
+
+// 定义 RmSaleReportListResponse 消息
+message RmSaleSummaryByBindResponse {
+  RmSaleSummary total = 1;
+  repeated RmSaleSummaryByBindList list = 2;
+}
+
+// 定义 RmOrderDateListRequest 消息
+message RmOrderSummaryRequest {
+  repeated int64 sid = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+}
+
+// 定义 RmOrderDateListResponse 消息
+message RmOrderSummaryResponse {
+  RmOrderSummary total = 1;
+  repeated RmOrderReportList list = 2;
+}
+
+// 定义 RevenueSummaryByCodeCategoryRequest 消息
+message RevenueSummaryByCodeCategoryRequest {
+  repeated int64 sid = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+  repeated string codeCategory = 4;
+}
+
+// 定义 RevenueSummaryByCodeCategoryResponse 消息
+message RevenueSummaryByCodeCategoryResponse {
+  RevenueSummary total = 1;
+  repeated RevenueSummaryByCodeCategoryList list = 2;
+}
+
+message RmSaleReportList {
+  string date = 1;
+  RmSaleSummary summary = 2;
+}
+
+message RmSaleSummaryByBindList {
+  int64 bindId = 1;
+  string name = 2;
+  RmSaleSummary summary = 3;
+}
+
+message RmOrderReportList {
+  string date = 1;
+  RmOrderSummary summary = 2;
+}
+
+message RevenueSummaryByCodeCategoryList {
+  string codeCategory = 1;
+  string codeCategoryDes = 2;
+  RevenueSummary summary = 3;
+}
+
+message RmSaleSummary {
+  double roomsTotal = 1;
+  double roomsOoo = 2;
+  double roomsOs = 3;
+  double roomsHse = 4;
+  double roomsAvl = 5;
+  double roomsVac = 6;
+  double soldFit = 7;
+  double soldGrp = 8;
+  double soldLong = 9;
+  double soldEnt = 10;
+  double revFit = 11;
+  double revGrp = 12;
+  double revLong = 13;
+  int64 peopleFit = 14;
+  int64 peopleGrp = 15;
+  int64 peopleLong = 16;
+}
+
+message RevenueSummary {
+  double revTotal = 1;
+  double revRm = 2;
+  double revFb = 3;
+  double revMt = 4;
+  double revEn = 5;
+  double revSp = 6;
+  double revOt = 7;
+  double roomsTotal = 8;
+  double roomsArr = 9;
+  double roomsDep = 10;
+  int64 roomsNoShow = 11;
+  int64 roomsCxl = 12;
+  int64 people = 13;
+  int64 peopleArr = 14;
+  int64 peopleDep = 15;
+}
+
+message RmOrderSummary {
+  int64 bookingCount = 1;
+  int64 bookingRoomNum = 2;
+  int64 bookingAdult = 3;
+  int64 bookingChildren = 4;
+  int64 bookingPeople = 5;
+  int64 bookingCharge = 6;
+  int64 bookingPay = 7;
+  int64 checkInCount = 8;
+  int64 checkInRoomNum = 9;
+  int64 checkInAdult = 10;
+  int64 checkInChildren = 11;
+  int64 checkInPeople = 12;
+  int64 checkInCharge = 13;
+  int64 checkInPay = 14;
+}

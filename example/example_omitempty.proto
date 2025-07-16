@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package example;
+
+option go_package = "github.com/piaofutong/protoc-gen-gostruct/example/gen";
+
+// 这是结构注释（带omitempty）
+message StatSummaryByHourListOmitEmpty {
+  int64 hour = 1; // 这是注释
+  int64 in = 2;
+  // 这是注释2
+  int64 out = 3;
+  int64 employee = 4;
+}

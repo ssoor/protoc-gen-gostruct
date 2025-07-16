@@ -1,0 +1,218 @@
+syntax = "proto3";
+
+package example;
+
+option go_package = "github.com/piaofutong/protoc-gen-gostruct/example/gen";
+
+import "google/protobuf/wrappers.proto";
+import "google/protobuf/empty.proto";
+
+// 边界情况：空消息
+message EmptyMessage {
+}
+
+// 边界情况：只有一个字段
+message SingleFieldMessage {
+  string value = 1;
+}
+
+// 边界情况：大量字段
+message ManyFieldsMessage {
+  string field1 = 1;
+  string field2 = 2;
+  string field3 = 3;
+  string field4 = 4;
+  string field5 = 5;
+  int32 int_field1 = 6;
+  int32 int_field2 = 7;
+  int32 int_field3 = 8;
+  bool bool_field1 = 9;
+  bool bool_field2 = 10;
+  double double_field1 = 11;
+  double double_field2 = 12;
+  float float_field1 = 13;
+  float float_field2 = 14;
+  int64 int64_field1 = 15;
+  int64 int64_field2 = 16;
+  uint32 uint32_field = 17;
+  uint64 uint64_field = 18;
+  sint32 sint32_field = 19;
+  sint64 sint64_field = 20;
+  fixed32 fixed32_field = 21;
+  fixed64 fixed64_field = 22;
+  sfixed32 sfixed32_field = 23;
+  sfixed64 sfixed64_field = 24;
+  bytes bytes_field = 25;
+}
+
+// 边界情况：所有基本类型
+message AllBasicTypes {
+  string string_field = 1;
+  int32 int32_field = 2;
+  int64 int64_field = 3;
+  uint32 uint32_field = 4;
+  uint64 uint64_field = 5;
+  sint32 sint32_field = 6;
+  sint64 sint64_field = 7;
+  fixed32 fixed32_field = 8;
+  fixed64 fixed64_field = 9;
+  sfixed32 sfixed32_field = 10;
+  sfixed64 sfixed64_field = 11;
+  bool bool_field = 12;
+  float float_field = 13;
+  double double_field = 14;
+  bytes bytes_field = 15;
+}
+
+// 边界情况：所有repeated基本类型
+message AllRepeatedBasicTypes {
+  repeated string string_list = 1;
+  repeated int32 int32_list = 2;
+  repeated int64 int64_list = 3;
+  repeated uint32 uint32_list = 4;
+  repeated uint64 uint64_list = 5;
+  repeated sint32 sint32_list = 6;
+  repeated sint64 sint64_list = 7;
+  repeated fixed32 fixed32_list = 8;
+  repeated fixed64 fixed64_list = 9;
+  repeated sfixed32 sfixed32_list = 10;
+  repeated sfixed64 sfixed64_list = 11;
+  repeated bool bool_list = 12;
+  repeated float float_list = 13;
+  repeated double double_list = 14;
+  repeated bytes bytes_list = 15;
+}
+
+// 边界情况：复杂枚举
+enum ComplexEnum {
+  COMPLEX_ENUM_UNSPECIFIED = 0;
+  COMPLEX_ENUM_VALUE_1 = 1;
+  COMPLEX_ENUM_VALUE_2 = 2;
+  COMPLEX_ENUM_VALUE_100 = 100;
+  COMPLEX_ENUM_VALUE_1000 = 1000;
+  COMPLEX_ENUM_NEGATIVE = -1;
+}
+
+// 边界情况：只有枚举字段
+message OnlyEnumFields {
+  ComplexEnum single_enum = 1;
+  repeated ComplexEnum enum_list = 2;
+}
+
+// 边界情况：深度嵌套
+message Level1 {
+  string name = 1;
+  Level2 level2 = 2;
+  
+  message Level2 {
+    string name = 1;
+    Level3 level3 = 2;
+    
+    message Level3 {
+      string name = 1;
+      Level4 level4 = 2;
+      
+      message Level4 {
+        string name = 1;
+        Level5 level5 = 2;
+        
+        message Level5 {
+          string name = 1;
+          string final_value = 2;
+        }
+      }
+    }
+  }
+}
+
+// 边界情况：循环引用（通过repeated避免无限递归）
+message TreeNode {
+  string name = 1;
+  string value = 2;
+  repeated TreeNode children = 3;
+  TreeNode parent = 4;
+}
+
+// 边界情况：大量repeated消息
+message ManyRepeatedMessages {
+  repeated SingleFieldMessage list1 = 1;
+  repeated EmptyMessage list2 = 2;
+  repeated AllBasicTypes list3 = 3;
+  repeated OnlyEnumFields list4 = 4;
+}
+
+// 边界情况：混合所有类型
+message MixedAllTypes {
+  // 基本类型
+  string name = 1;
+  int32 age = 2;
+  bool active = 3;
+  
+  // 枚举
+  ComplexEnum status = 4;
+  repeated ComplexEnum statuses = 5;
+  
+  // 消息
+  SingleFieldMessage simple = 6;
+  repeated AllBasicTypes complex_list = 7;
+  
+  // repeated基本类型
+  repeated string tags = 8;
+  repeated int32 numbers = 9;
+  
+  // 嵌套枚举和消息
+  NestedEnum nested_enum = 10;
+  NestedMessage nested_message = 11;
+  
+  enum NestedEnum {
+    NESTED_ENUM_UNSPECIFIED = 0;
+    NESTED_ENUM_A = 1;
+    NESTED_ENUM_B = 2;
+  }
+  
+  message NestedMessage {
+    string inner_name = 1;
+    NestedEnum inner_enum = 2;
+    repeated string inner_tags = 3;
+  }
+}
+
+// 边界情况：使用Google Well-Known Types
+message WithWellKnownTypes {
+  google.protobuf.StringValue optional_string = 1;
+  google.protobuf.Int32Value optional_int32 = 2;
+  google.protobuf.Int64Value optional_int64 = 3;
+  google.protobuf.UInt32Value optional_uint32 = 4;
+  google.protobuf.UInt64Value optional_uint64 = 5;
+  google.protobuf.BoolValue optional_bool = 6;
+  google.protobuf.FloatValue optional_float = 7;
+  google.protobuf.DoubleValue optional_double = 8;
+  google.protobuf.BytesValue optional_bytes = 9;
+  google.protobuf.Empty empty_field = 10;
+}
+
+// 边界情况：Map字段
+message WithMaps {
+  map<string, string> string_map = 1;
+  map<string, int32> int_map = 2;
+  map<string, ComplexEnum> enum_map = 3;
+  map<string, SingleFieldMessage> message_map = 4;
+  map<int32, string> int_key_map = 5;
+}
+
+// 边界情况：Oneof字段
+message WithOneof {
+  string name = 1;
+  
+  oneof value {
+    string string_value = 2;
+    int32 int_value = 3;
+    ComplexEnum enum_value = 4;
+    SingleFieldMessage message_value = 5;
+  }
+  
+  oneof optional_value {
+    bool bool_opt = 6;
+    double double_opt = 7;
+  }
+}

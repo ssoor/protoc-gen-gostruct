@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package example;
+
+option go_package = "github.com/piaofutong/protoc-gen-gostruct/example";
+
+// 这是结构注释
+message StatSummaryByHourList {
+  int64 hour = 1; // 这是注释
+  int64 in = 2;
+  // 这是注释2
+  int64 out = 3;
+  int64 employee = 4;
+}
+
+// 用户信息
+message UserInfo {
+  string name = 1; // 用户名
+  int32 age = 2; // 年龄
+  string email = 3; // 邮箱地址
+  bool is_active = 4; // 是否激活
+  repeated string tags = 5; // 标签列表
+  UserProfile profile = 6; // 用户档案
+}
+
+// 用户档案
+message UserProfile {
+  string bio = 1; // 个人简介
+  string avatar_url = 2; // 头像URL
+  int64 created_at = 3; // 创建时间戳
+}
+
+// 枚举示例
+enum Status {
+  UNKNOWN = 0;
+  ACTIVE = 1;
+  INACTIVE = 2;
+}
+
+// 包含枚举的消息
+message TaskInfo {
+  string title = 1; // 任务标题
+  Status status = 2; // 任务状态
+  bytes data = 3; // 二进制数据
+  double progress = 4; // 进度百分比
+}

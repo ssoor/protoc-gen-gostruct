@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package idss;
+
+//import "google/protobuf/timestamp.proto";
+//import "idss/common.proto";
+
+//path 表示生成的go文件的存放地址，会自动生成目录的。
+//name 表示生成的go文件所属的包名
+option go_package = "odas/cmd/idss/grpc/terminal;terminal";
+
+// 定义渠道服务
+service DeviceJournalService {
+  // 终端管理出入、验证数据查询
+  rpc Stat(DeviceJournalStatRequest) returns (DeviceJournalStatResponse) {}
+}
+
+enum BasedOnOrderEnum {
+  NotBasedOnOrder = 0;
+  BasedOnOrder = 1;
+  All = 2;
+}
+
+// 终端管理 - 出入园实时统计数据查询请求体
+// basedOnOrder: 2 - 全部，1 - 基于订单核验，0 - 非基于订单核验
+message DeviceJournalStatRequest {
+  int64 sid = 1;
+  repeated int32 nodeId = 2;
+  repeated int32 hour = 3;
+  BasedOnOrderEnum basedOnOrder = 4;
+}
+
+// 终端管理 - 出入园实时统计节点数据
+message DeviceJournalNodeStatDO {
+  int32 in = 1;
+  int32 out = 2;
+}
+
+message DeviceJournalNodeItemDO {
+  int32 nodeId = 1;
+  int32 in = 2;
+  int32 out = 3;
+}
+
+// 终端管理 - 出入园实时统计数据查询响应体
+message DeviceJournalStatResponse {
+  DeviceJournalNodeStatDO total = 1;
+  repeated DeviceJournalNodeItemDO list = 2;
+}

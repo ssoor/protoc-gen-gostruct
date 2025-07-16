@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package idss;
+
+import "idss/common.proto";
+
+//path 表示生成的go文件的存放地址，会自动生成目录的。
+//name 表示生成的go文件所属的包名
+option go_package = "odas/cmd/idss/grpc/inout;inout";
+
+// 出入园统计组授权服务
+service AuthorizationService {
+  // 查询授权
+  rpc List(AuthorizationListRequest) returns (AuthorizationListResponse) {}
+
+  // 创建授权
+  rpc Create(AuthorizationCreateRequest) returns (AuthorizationCreateResponse) {}
+
+  // 编辑授权
+  rpc Update(AuthorizationUpdateRequest) returns (AuthorizationUpdateResponse) {}
+
+  // 删除授权
+  rpc Delete(AuthorizationDeleteRequest) returns (AuthorizationDeleteResponse) {}
+}
+
+message AuthorizationCreateRequest {
+  int64 granter = 1; // 授权人id
+  int64 grantee = 2; // 被授权人id
+  int64 groupId = 3; // 出入园统计组id
+}
+
+message AuthorizationCreateResponse {}
+
+message AuthorizationUpdateRequest {
+  int64 id = 1; // 出入园统计组授权ID
+  int64 groupId = 4; // 出入园统计组id
+}
+
+message AuthorizationUpdateResponse {}
+
+message AuthorizationDeleteRequest {
+  // 出入园统计组授权ID
+  int64 id = 1;
+}
+
+message AuthorizationDeleteResponse {}
+
+// 定义查询请求参数和响应
+message AuthorizationListRequest {
+  int64 page = 1; // 分页
+  int64 pageSize = 2; // 单页数量
+  int64 granter = 3; // 授权人id
+  int64 grantee = 4; // 被授权人id
+  int64 groupId = 5; // 出入园统计组id
+}
+
+message ListData {
+  int64 id = 1; // 出入园统计组授权ID
+  int64 granter = 2; // 授权人id
+  int64 grantee = 3; // 被授权人id
+  int64 groupId = 4; // 出入园统计组id
+  string createdAt = 5; // 创建时间
+  string updatedAt = 6; // 最后更新时间
+}
+
+message AuthorizationListResponse {
+  repeated ListData list = 1;
+  Pagination pagination = 2;
+}

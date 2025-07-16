@@ -1,0 +1,409 @@
+syntax = "proto3";
+
+package idss;
+
+import "idss/common.proto";
+
+//path 表示生成的go文件的存放地址，会自动生成目录的。
+//name 表示生成的go文件所属的包名
+option go_package = "odas/cmd/idss/grpc/tourist;tourist";
+
+// 定义渠道服务
+service PortraitService {
+  // 【年龄段】年龄性别分布数据
+  rpc SexSummaryByAge(SexSummaryByAgeRequest) returns (SexSummaryByAgeResponse) {}
+
+  // 【省份】游客人数省份排行
+  rpc TouristSummaryByProvince(TouristSummaryByProvinceRequest) returns (TouristSummaryByProvinceResponse) {}
+
+  // 【城市】游客人数城市排行
+  rpc TouristSummaryByCity(TouristSummaryByCityRequest) returns (TouristSummaryByCityResponse) {}
+
+  // 【区县】游客人数区县排行
+  rpc TouristSummaryByDistrict(TouristSummaryByDistrictRequest) returns (TouristSummaryByDistrictResponse) {}
+
+  // 预订角度下的年龄分布
+  // @deprecated
+  rpc BookingAgeDist(AgeDistRequest) returns (AgeDistResponse) {}
+
+  // 验证角度下的年龄分布
+  // @deprecated
+  rpc VerifiedAgeDist(AgeDistRequest) returns (AgeDistResponse) {}
+
+  // 【同行人数】按同行人数多少分组的游客数据 - FellowByTicket
+  rpc TouristSummaryByPeer(TouristSummaryByPeerRequest) returns (TouristSummaryByPeerResponse) {}
+
+  // 【支付渠道】按支付渠道分组的门票数据 - PaymentMethodByTicket
+  rpc TicketSummaryByPayChannel(TicketSummaryByPayChannelRequest) returns (TicketSummaryByPayChannelResponse) {}
+
+  // 预订角度下的城市排行
+  // @deprecated
+  rpc CityRank(CityRankRequest) returns (TouristSummaryByCityResponse) {}
+
+  // 验证角度下的省份排行
+  // @deprecated
+  rpc ProvinceRank(ProvinceRankRequest) returns (TouristSummaryByProvinceResponse) {}
+
+  // 供应商维度客流来源TopN
+  // @deprecated
+  rpc InsideAndOutsideByProvince(InsideAndOutsideByProvinceRequest) returns (InsideAndOutsideByProvinceResponse) {}
+
+  // 定义方法 AgeCompareSummary 接受 AgeRequest 消息，返回 AgeCompareSummaryBySidResponse 消息
+  // @deprecated
+  rpc AgeCompareSummary(AgeCompareRequest) returns (AgeCompareSummaryResponse) {}
+
+  // 定义方法 AgeSummary 接受 AgeRequest 消息，返回 QueryAgeSummaryBySidResponse 消息
+  // @deprecated
+  rpc AgeSummaryByTicket(AgeDistRequest) returns (AgeDistResponse) {}
+
+  // 供应商维度客流来源TopN
+  // @deprecated
+  rpc TouristLocalByTicket(TouristSummaryByLocalRequest) returns (TouristSummaryByLocalResponse) {}
+}
+
+message SexSummaryByAgeRequest {
+  PassedTimeSpanV4Request request = 1;
+  OrderType orderType = 2; // 订单类型
+  repeated int64 ticketId = 3; // 票id
+  int64 dimensionType = 4; // 维度: 1预定,2验证
+  repeated string province = 5; // 省份
+}
+
+message SexSummaryByAgeResponse {
+  SexSummaryByAgeTotal total = 1; // 人数
+  repeated SexSummaryByAgeList list = 3; // 分性别年龄段人数
+}
+
+message TouristSummaryByProvinceRequest {
+  PassedTimeSpanV4Request request = 1;
+  PassedTimeSpan compare = 2;
+  OrderType orderType = 3; // 订单类型
+  int64 dimensionType = 4; // 维度: 1预定, 2验证
+  int64 limit = 5;
+}
+
+message TouristSummaryByProvinceResponse {
+  TouristSummary total = 1;
+  repeated TouristSummaryByProvinceList list = 2;
+}
+
+message TouristSummaryByCityRequest {
+  PassedTimeSpanV4Request request = 1;
+  PassedTimeSpan compare = 2;
+  OrderType orderType = 3; // 订单类型
+  int64 dimensionType = 4; // 维度: 1预定, 2验证
+  string province = 5; // 省份
+  int64 limit = 6;
+}
+
+message TouristSummaryByCityResponse {
+  TouristSummary total = 1;
+  repeated TouristSummaryByCityList list = 3;
+}
+
+message TouristSummaryByDistrictRequest {
+  PassedTimeSpanV4Request request = 1;
+  PassedTimeSpan compare = 2;
+  OrderType orderType = 3; // 订单类型
+  int64 dimensionType = 4; // 维度: 1预定, 2验证
+  string province = 5; // 省份
+  string city = 6; // 城市
+  int64 limit = 7;
+}
+
+message TouristSummaryByDistrictResponse {
+  TouristSummary total = 1;
+  repeated TouristSummaryByDistrictList list = 3;
+}
+
+message TouristSummaryByPeerRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  string province = 2; // 省份
+}
+
+message TouristSummaryByPeerResponse {
+  TouristSummary total = 1;
+  repeated TouristSummaryByPeerList list = 2;
+}
+
+message TicketSummaryByPayChannelRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+}
+
+message TicketSummaryByPayChannelList {
+  string payChannelId = 1;
+  string payChannelName = 2;
+  TicketSummary summary = 3;
+  TicketSummaryRate rate = 4;
+}
+
+message TicketSummaryByPayChannelResponse {
+  repeated TicketSummaryByPayChannelList list = 1;
+}
+
+message TouristSummaryByPeerList {
+  string peerGroup = 1; // 同行人数
+  TouristSummary summary = 2;
+  double rate = 3;
+}
+
+message TouristSummaryByDistrictList {
+  string province = 1;
+  string city = 2;
+  string district = 3;
+  TouristSummary summary = 4;
+  double rate = 5; // 在总体的占比
+  double compareTotalRate = 6;
+}
+
+message TouristSummaryByLocalRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  string province = 4;
+  string city = 5;
+  int64 limit = 6;
+  bool unknown = 7;
+  RegionType.Enums regionType = 8;
+}
+
+message TouristSummaryByLocalResponse {
+  repeated TouristSummaryByLocalList list = 1;
+}
+
+message TouristSummaryByCityList {
+  string province = 1;
+  string city = 2;
+  TouristSummary summary = 3;
+  double rate = 4; // 在总体的占比
+  double compareTotalRate = 5;
+}
+
+message TouristSummaryByProvinceList {
+  string province = 1;
+  TouristSummary summary = 2;
+  double rate = 3; // 在总体的占比
+  double compareTotalRate = 4;
+}
+
+message TouristSummaryByLocalList {
+  string provinceName = 1;
+  string cityName = 2;
+  string districtName = 3;
+  TouristSummary summary = 4;
+  double percent = 6;
+  double compareTotalRate = 5;
+}
+
+message TouristSummary {
+  int64 count = 1;
+}
+
+message TicketSummary {
+  int64 amount = 1;
+  int64 ticketCount = 2;
+}
+
+message TicketSummaryRate {
+  double amount = 1;
+  double ticketCount = 2;
+}
+
+message SexSummaryByAgeTotal {
+  int64 total = 1; // 总人数
+  int64 female = 2; // 女性数量
+  int64 male = 3; // 男性数量
+  int64 unknown = 4; // 未知性别数量
+}
+
+message SexSummaryByAgeList {
+  string ageGroup = 1; // 年龄段
+  SexSummary summary = 2; // 分性别统计数据
+}
+
+message AgeSummary {
+  int64 total = 1; // 总人数
+  int64 unknown = 2; // 未知年龄段数量
+  repeated SexSummaryByAgeList list = 3; // 分年龄段分性别数量
+}
+
+message SexSummary {
+  int64 female = 1; // 女性数量
+  int64 male = 2; // 男性数量
+  // int64 unknown = 3; // 未知数量
+}
+
+message FellowRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  string province = 2;
+}
+
+message AgeDistRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  string province = 2;
+  bool unknown = 3;
+}
+
+message AgeDistResponse {
+  AgeSummaryTotal total = 1;
+  repeated AgeSummaryList list = 2;
+}
+
+message AgeSummaryList {
+  string ageGroup = 1;
+  int64 female = 2;
+  int64 male = 3;
+}
+
+message AgeSummaryTotal {
+  int64 total = 1;
+  int64 male = 2;
+  int64 female = 3;
+}
+
+message FellowListResponse {
+  string name = 1;
+  int64 count = 2;
+  double rate = 3;
+}
+
+message FellowResponse {
+  int64 total = 1;
+  repeated FellowListResponse list = 2;
+}
+
+message PaymentMethodListResponse {
+  string channel = 1;
+  int64 total = 2;
+  double rate = 3;
+}
+
+message PaymentMethodResponse {
+  repeated PaymentMethodListResponse list = 1;
+}
+
+message CityRankRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  PassedTimeSpan compare = 2;
+  string province = 3;
+  int64 limit = 4;
+  bool unknown = 5;
+  int64 dimensionType = 6; // 维度: 1预定, 2验证
+}
+
+message CityRankListResponse {
+  string city = 1;
+  int64 total = 2;
+  double compareTotalRate = 3;
+  double rate = 4;
+}
+
+message CityRankResponse {
+  repeated CityRankListResponse list = 1;
+}
+
+message ProvinceRankRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  PassedTimeSpan compare = 2;
+  int64 limit = 3;
+  bool unknown = 4;
+  int64 dimensionType = 5; // 维度: 1预定, 2验证
+}
+
+message ProvinceRankListResponse {
+  string province = 1;
+  int64 total = 2;
+  double compareTotalRate = 3;
+  double rate = 4;
+}
+
+message ProvinceRankResponse {
+  repeated ProvinceRankListResponse list = 1;
+}
+
+// TouristLocalBySid 请求参数
+message InsideAndOutsideByProvinceRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  string province = 2;
+  int64 dimensionType = 3; // 维度: 1预定,2验证
+  int64 limit = 4;
+  bool unknown = 5;
+}
+
+//  TouristLocalBySid 响应体
+message InsideAndOutsideByProvinceResponse {
+  InsideAndOutsideStatTotal total = 1;
+  repeated InsideList inside = 2;
+  repeated OutsideList outside = 3;
+}
+
+message InsideAndOutsideStatTotal {
+  int64 insideProvince = 1;
+  double insideRate = 2;
+  int64 outsideProvince = 3;
+  double outsideRate = 4;
+}
+
+message InsideList {
+  string city = 1;
+  int64 count = 2;
+  double rate = 3;
+}
+
+message OutsideList {
+  string province = 1;
+  int64 count = 2;
+  double rate = 3;
+}
+
+// 定义对比年龄性别请求参数 AgeCompareRequest
+message AgeCompareRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  PassedCompareTimeSpanV4Request compare = 2;
+  bool unknown = 3;
+  string province = 4;
+}
+
+// 定义对比年龄性别响应体 AgeCompareResponse
+message AgeCompareSummaryResponse {
+  AgeCompareSummaryTotal total = 1;
+  repeated AgeSummaryList list = 2;
+  repeated AgeSummaryList compareList = 3;
+}
+
+message AgeCompareSummaryTotal {
+  int64 total = 1;
+  int64 compareTotal = 2;
+  int64 male = 3;
+  int64 compareMale = 4;
+  int64 female = 5;
+  int64 compareFemale = 6;
+}
+
+message RegionType {
+  enum Enums {
+    province = 0;
+    city = 1;
+    district = 2;
+  }
+}
+
+message TouristLocalByTicketRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  RegionType.Enums regionType = 2;
+  string province = 3;
+  string city = 4;
+  int64 limit = 5;
+  bool unknown = 6;
+}
+
+message TouristLocalByTicketResponse {
+  repeated TouristLocalByTicketItem list = 1;
+}
+
+message TouristLocalByTicketItem {
+  string provinceName = 1;
+  string cityName = 2;
+  string districtName = 3;
+  int64 count = 4;
+  double compareTotalRate = 5;
+  double percent = 6;
+}

@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package idss;
+
+import "google/protobuf/timestamp.proto";
+import "idss/common.proto";
+
+//path 表示生成的go文件的存放地址，会自动生成目录的。
+//name 表示生成的go文件所属的包名
+option go_package = "odas/cmd/idss/grpc/terminal;terminal";
+
+// 定义设备服务
+service DevicesService {
+  // 定义 StatList 方法，接受 StatListRequest 消息， 并返回StatListResponse消息
+  rpc List(ListRequest) returns (ListResponse) {}
+
+  // 【设备分类】设备分类分组的设备数量统计数据
+  rpc DeviceSummaryByCategory(DeviceSummaryByCategoryRequest) returns (DeviceSummaryByCategoryResponse) {}
+
+  // 【网络状态】网络状态分组的设备数量统计数据
+  rpc DeviceSummaryByNetStatus(DeviceSummaryByNetStatusRequest) returns (DeviceSummaryByNetStatusResponse) {}
+}
+
+message ListRequest {
+  repeated int64 sids = 1;
+  // 当前页码
+  int64 page = 2;
+  // 每页数量
+  int64 pageSize = 3;
+  // 设备类型
+  int64 deviceType = 4;
+}
+
+message ListResponse {
+  // 设备详情列表
+  repeated StatListData list = 1;
+  // 分页信息
+  Pagination pagination = 2;
+}
+
+message DeviceSummaryByCategoryRequest {
+  repeated int64 sids = 1; // 站点ID
+}
+
+message DeviceSummaryByCategoryResponse {
+  DeviceSummary total = 2;
+  repeated DeviceSummaryByCategoryList list = 1; // 分类统计数据列表
+}
+
+message DeviceSummaryByNetStatusRequest {
+  repeated int64 sids = 1; // 站点ID
+}
+
+message DeviceSummaryByNetStatusResponse {
+  DeviceSummary total = 1;
+  repeated DeviceSummaryByNetStatusList list = 2; // 网络状态统计数据列表
+}
+
+message DeviceSummaryByCategoryList {
+  int64 category = 1; // 设备分类ID
+  string categoryName = 2; // 设备分类名称
+  DeviceSummary summary = 3;
+  double rate = 4; // 占总数的比例
+}
+message DeviceSummaryByNetStatusList {
+  int64 status = 1; // 网络状态ID
+  string statusName = 2; // 网络状态名称（在线/离线）
+  DeviceSummary summary = 3;
+  double rate = 4; // 占总数的比例
+}
+
+message DeviceSummary {
+  int64 count = 1; // 设备数量
+}
+
+message StatListData {
+  int64 sid = 1; // 设备ID
+  string deviceName = 2; // 设备名称
+  string deviceKey = 3; // 设备特征码
+  int64 siteId = 5; // 设备站点id
+  string location = 6; // 设备站点位置
+  int64 status = 7; // 设备网络状态ID
+  string statusText = 8; // 设备网络状态描述（在线/离线）
+  google.protobuf.Timestamp activeTime = 9; // 启用时间
+  string activeTimeText = 10;
+  optional int64 todayIn = 11;
+  optional int64 todayOut = 12;
+}

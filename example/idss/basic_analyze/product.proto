@@ -1,0 +1,183 @@
+syntax = "proto3";
+
+package idss;
+
+import "idss/common.proto";
+
+//path 表示生成的go文件的存放地址，会自动生成目录的。
+//name 表示生成的go文件所属的包名
+option go_package = "odas/cmd/idss/grpc/basic_analyze;basic_analyze";
+
+// 定义渠道服务
+service ProductService {
+  // 【小时维度】票数据统计
+  rpc SummaryByHour(SummaryByHourRequest) returns (SummaryByHourResponse) {}
+
+  // 【票维度】票数据列表统计 - Rank & TicketList
+  rpc SummaryByTicket(SummaryByTicketRequest) returns (SummaryByTicketResponse) {}
+
+  // 【票+天维度】票数据列表统计
+  rpc SummaryByTicketAndDay(SummaryByTicketAndDayRequest) returns (SummaryByTicketAndDayResponse) {}
+
+  // 【票+渠道维度】票数据列表统计
+  rpc SummaryByTicketAndChannel(SummaryByTicketAndChannelRequest) returns (SummaryByTicketAndChannelResponse) {}
+
+  // 定义 Rank 方法 ， 接受 RankRequest 消息 ， 返回 RankResponse  消息
+  // @deprecated
+  rpc Rank(RankRequest) returns (RankResponse) {}
+
+  // 定义 TicketList 方法 ， 接受 TicketListRequest 消息 ， 返回 TicketListResponse  消息
+  // @deprecated
+  rpc TicketList(ProductTicketListRequest) returns (ProductTicketListResponse) {}
+
+  // 定义 SalesDetail 方法 ， 接受 SalesDetailRequest 消息 ， 返回 SalesDetailResponse  消息
+  // @deprecated
+  rpc SalesDetail(SalesDetailRequest) returns (SalesDetailResponse) {}
+}
+
+message SummaryByHourRequest {
+  PassedTimeSpanV4Request request = 1;
+  repeated int64 terminalType = 2; // 终端类型 0终端机 20安卓终端机 69手持机（人脸）
+}
+
+message SummaryByHourResponse {
+  ProductSummary total = 1;
+  repeated SummaryByHourList list = 2;
+}
+
+message SummaryByTicketRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  PassedTimeSpan compare = 2;
+  int64 page = 3;
+  int64 pageSize = 4;
+}
+
+message SummaryByTicketResponse {
+  Pagination pagination = 1;
+  repeated SummaryByTicketList list = 2;
+}
+
+message SummaryByTicketAndDayRequest {
+  PassedTimeSpanV4Request request = 1;
+  repeated int64 ticketId = 2;
+}
+
+message SummaryByTicketAndDayResponse {
+  repeated SummaryByTicketAndDayList list = 1;
+}
+
+message SummaryByTicketAndChannelRequest {
+  PassedTimeSpanV4Request request = 1;
+  repeated int64 ticketId = 2;
+}
+
+message SummaryByTicketAndChannelResponse {
+  repeated SummaryByTicketAndChannelList list = 1;
+}
+
+message SummaryByHourList {
+  int64 hour = 1;
+  ProductSummary summary = 2;
+}
+
+message SummaryByTicketList {
+  int64 ticketId = 1;
+  string ticketName = 2;
+  ProductSummary summary = 3;
+  ProductSummaryRate compareRate = 4;
+}
+
+message SummaryByTicketAndDayList {
+  int64 ticketId = 1; // 票ID
+  string ticketName = 2; // 票名称
+  string date = 3; // 日期
+  int64 ticketCount = 4; // 票数
+}
+
+message SummaryByTicketAndChannelList {
+  int64 ticketId = 1; // 票ID
+  string ticketName = 2; // 票名称
+  int64 channelId = 3; // 渠道ID
+  string channelName = 4; // 渠道名称
+  int64 ticketCount = 5; // 票数
+  double ticketCountRate = 6; // 票数占比
+}
+
+message ProductSummary {
+  int64 ticketCount = 2; // 票数
+  int64 amount = 3; // 金额
+}
+
+message ProductSummaryRate {
+  double ticketCount = 2; // 票数
+  double amount = 3; // 金额
+}
+
+// 定义StartEndRequest消息
+message RankRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  int64 limit = 2;
+}
+
+// 定义 RankBySidResponse 响应
+message RankResponse {
+  repeated RankListResponse list = 1;
+}
+
+message RankListResponse {
+  int64 ticketId = 1;
+  string ticketName = 2;
+  int64 count = 3;
+  int64 amount = 4;
+  double rate = 5;
+}
+
+// 定义TicketListBySid请求参数和响应
+message ProductTicketListRequest {
+  PassedTimeSpanByOrderTypeV4Request request = 1;
+  PassedTimeSpan compare = 2;
+  int64 page = 3;
+  int64 pageSize = 4;
+}
+
+message ProductTicketListResponse {
+  repeated TicketList list = 1;
+  Pagination pagination = 2;
+}
+
+message TicketList {
+  int64 ticketId = 1;
+  string ticketName = 2;
+  int64 count = 3;
+  double compareCountRate = 4;
+  int64 amount = 5;
+  double compareAmountRate = 6;
+}
+
+// 定义 SalesDetail 请求参数
+message SalesDetailRequest {
+  PassedTimeSpanV4Request request = 1;
+  repeated int64 ticketId = 2;
+}
+
+// 定义 SalesDetail 响应体
+message SalesDetailResponse {
+  repeated SalesDetailList salesDetailList = 1;
+}
+
+message SalesDetailList {
+  int64 ticketId = 1;
+  repeated AmountTrend amountTrend = 2;
+  repeated ChannelList channelList = 3;
+}
+
+message AmountTrend {
+  string timeRange = 1;
+  int64 ticketCount = 2;
+}
+
+message ChannelList {
+  string channelName = 1;
+  int64 ticketCount = 2;
+  double rate = 3;
+}
