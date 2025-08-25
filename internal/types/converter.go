@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/piaofutong/protoc-gen-gostruct/internal/constants"
+	"github.com/ssoor/protoc-gen-gostruct/internal/constants"
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
@@ -86,7 +86,7 @@ func (tc *TypeConverter) getBaseType(field *descriptorpb.FieldDescriptorProto) s
 // getMessageType 获取消息类型
 func (tc *TypeConverter) getMessageType(field *descriptorpb.FieldDescriptorProto) string {
 	typeName := field.GetTypeName()
-	
+
 	// 处理 protobuf 内置类型
 	if wellKnownType := tc.getWellKnownType(typeName); wellKnownType != "" {
 		return wellKnownType
@@ -103,12 +103,12 @@ func (tc *TypeConverter) getMessageType(field *descriptorpb.FieldDescriptorProto
 			break
 		}
 	}
-	
+
 	if len(typeNameParts) == 0 {
 		// 如果没有找到大写开头的部分，使用最后一个部分
 		typeNameParts = []string{parts[len(parts)-1]}
 	}
-	
+
 	// 将嵌套类型用下划线连接，保持原有的下划线格式
 	msgName := strings.Join(typeNameParts, "_")
 	return "*" + msgName
@@ -161,12 +161,12 @@ func (tc *TypeConverter) getEnumType(field *descriptorpb.FieldDescriptorProto) s
 			break
 		}
 	}
-	
+
 	if len(typeNameParts) == 0 {
 		// 如果没有找到大写开头的部分，使用最后一个部分
 		typeNameParts = []string{parts[len(parts)-1]}
 	}
-	
+
 	// 将嵌套类型用下划线连接，保持原有的下划线格式
 	enumName := strings.Join(typeNameParts, "_")
 	return enumName
@@ -284,7 +284,7 @@ func (tc *TypeConverter) IsWellKnownType(typeName string) bool {
 // GetMessageTypeName 获取消息类型名
 func (tc *TypeConverter) GetMessageTypeName(field *descriptorpb.FieldDescriptorProto) string {
 	typeName := field.GetTypeName()
-	
+
 	// 检查是否为跨包类型
 	if packageAlias, exists := tc.crossPackageImports[typeName]; exists {
 		// 移除包名前缀，保留嵌套结构
@@ -296,15 +296,15 @@ func (tc *TypeConverter) GetMessageTypeName(field *descriptorpb.FieldDescriptorP
 				break
 			}
 		}
-		
+
 		if len(typeNameParts) == 0 {
 			typeNameParts = []string{parts[len(parts)-1]}
 		}
-		
+
 		msgName := strings.Join(typeNameParts, "_")
 		return packageAlias + "." + msgName
 	}
-	
+
 	// 本地类型，移除包名前缀，保留嵌套结构
 	parts := strings.Split(typeName, ".")
 	// 找到包名结束的位置（通常是第一个大写字母开头的部分）
@@ -315,12 +315,12 @@ func (tc *TypeConverter) GetMessageTypeName(field *descriptorpb.FieldDescriptorP
 			break
 		}
 	}
-	
+
 	if len(typeNameParts) == 0 {
 		// 如果没有找到大写开头的部分，使用最后一个部分
 		typeNameParts = []string{parts[len(parts)-1]}
 	}
-	
+
 	// 将嵌套类型用下划线连接，保持原有格式
 	msgName := strings.Join(typeNameParts, "_")
 	return msgName
@@ -329,7 +329,7 @@ func (tc *TypeConverter) GetMessageTypeName(field *descriptorpb.FieldDescriptorP
 // GetEnumTypeName 获取枚举类型名
 func (tc *TypeConverter) GetEnumTypeName(field *descriptorpb.FieldDescriptorProto) string {
 	typeName := field.GetTypeName()
-	
+
 	// 检查是否为跨包类型
 	if packageAlias, exists := tc.crossPackageImports[typeName]; exists {
 		// 移除包名前缀，保留嵌套结构
@@ -341,15 +341,15 @@ func (tc *TypeConverter) GetEnumTypeName(field *descriptorpb.FieldDescriptorProt
 				break
 			}
 		}
-		
+
 		if len(typeNameParts) == 0 {
 			typeNameParts = []string{parts[len(parts)-1]}
 		}
-		
+
 		enumName := strings.Join(typeNameParts, "_")
 		return packageAlias + "." + enumName
 	}
-	
+
 	// 本地类型，移除包名前缀，保留嵌套结构
 	parts := strings.Split(typeName, ".")
 	// 找到包名结束的位置（通常是第一个大写字母开头的部分）
@@ -360,12 +360,12 @@ func (tc *TypeConverter) GetEnumTypeName(field *descriptorpb.FieldDescriptorProt
 			break
 		}
 	}
-	
+
 	if len(typeNameParts) == 0 {
 		// 如果没有找到大写开头的部分，使用最后一个部分
 		typeNameParts = []string{parts[len(parts)-1]}
 	}
-	
+
 	// 将嵌套类型用下划线连接，保持原有格式
 	enumName := strings.Join(typeNameParts, "_")
 	return enumName

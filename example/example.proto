@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package example;
 
-option go_package = "github.com/piaofutong/protoc-gen-gostruct/example";
+option go_package = "github.com/ssoor/protoc-gen-gostruct/example";
 
 // 这是结构注释
 message StatSummaryByHourList {

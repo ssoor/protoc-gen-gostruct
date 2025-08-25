@@ -6,9 +6,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/piaofutong/protoc-gen-gostruct/internal/codegen"
-	"github.com/piaofutong/protoc-gen-gostruct/internal/config"
-	"github.com/piaofutong/protoc-gen-gostruct/internal/errors"
+	"github.com/ssoor/protoc-gen-gostruct/internal/codegen"
+	"github.com/ssoor/protoc-gen-gostruct/internal/config"
+	"github.com/ssoor/protoc-gen-gostruct/internal/errors"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/pluginpb"
 )

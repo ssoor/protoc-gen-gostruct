@@ -9,16 +9,23 @@ const (
 	DefaultOutputDir = "types"
 
 	// DefaultOutputPackage 默认输出包路径
-	DefaultOutputPackage = "github.com/piaofutong/protoc-gen-gostruct/example/gen/types"
+	DefaultOutputPackage = "github.com/ssoor/protoc-gen-gostruct/example/gen/types"
 
 	// DefaultPbPackageAlias 默认pb包别名
 	DefaultPbPackageAlias = "gen"
+)
+
+const (
+	DefaultTimeImportPath = "time"
 )
 
 // 配置参数键名常量
 const (
 	// KeyOmitEmpty omitempty参数键
 	KeyOmitEmpty = "omitempty"
+
+	// KeyStruct struct参数键
+	KeyStruct = "struct"
 
 	// KeyConvert convert参数键
 	KeyConvert = "convert"
@@ -40,6 +47,9 @@ const (
 
 	// KeyPaths paths参数键（兼容protoc标准参数）
 	KeyPaths = "paths"
+
+	// KeySourceRelative source_relative参数键
+	KeyTimeImportPath = "import_time"
 )
 
 // Protobuf 相关常量
@@ -54,7 +64,7 @@ const (
 	ProtocGenGoStructPackage = "protoc-gen-gostruct"
 
 	// ExampleGenBasePath 示例生成基础路径
-	ExampleGenBasePath = "github.com/piaofutong/protoc-gen-gostruct/example/gen"
+	ExampleGenBasePath = "github.com/ssoor/protoc-gen-gostruct/example/gen"
 )
 
 // Protobuf 字段路径编号常量

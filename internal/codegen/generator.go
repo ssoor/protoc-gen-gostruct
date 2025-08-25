@@ -2,12 +2,14 @@ package codegen
 
 import (
 	"fmt"
+	"go/format"
+	"os"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	"github.com/piaofutong/protoc-gen-gostruct/internal/config"
+	"github.com/ssoor/protoc-gen-gostruct/internal/config"
 )
 
 // Generator 主代码生成器，负责协调各个组件
@@ -43,6 +45,20 @@ func (g *Generator) Generate(req *pluginpb.CodeGeneratorRequest) (*pluginpb.Code
 		if err != nil {
 			return nil, fmt.Errorf("failed to generate file %s: %w", fileName, err)
 		}
+
+		formatted, err := format.Source([]byte(content))
+		if err != nil {
+			fn := "/mnt/source_code/dev/protoc-gen-gostruct/test.log"
+			dy, err := os.ReadFile(fn)
+			if err != nil {
+				panic("!!!")
+			}
+			da := fmt.Sprintf("(%s)\n", string(content))
+			os.WriteFile(fn, append(dy, []byte(da)...), 0644)
+
+			return nil, fmt.Errorf("failed to format file %s: %w", fileName, err)
+		}
+		content = string(formatted)
 
 		// 计算输出文件名
 		outputFileName := g.config.GetOutputFileName(fileName)

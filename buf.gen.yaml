@@ -13,12 +13,13 @@ plugins:
     out: example/gen
     opt: 
       - paths=source_relative
-  - local: /mnt/source_code/dev/protoc-gen-gostruct/protoc-gen-gostruct
+  - local: protoc-gen-gostruct
     out: example/gen/types
     opt: 
       - paths=source_relative
+      - struct=true
       - convert=true
-      - output_package=github.com/piaofutong/protoc-gen-gostruct/example/gen/types
+      - output_package=github.com/ssoor/protoc-gen-gostruct/example/gen/types
 inputs:
   - directory: example
 
@@ -26,7 +27,7 @@ managed:
   enabled: true
   override:
     - file_option: go_package_prefix
-      value: github.com/piaofutong/protoc-gen-gostruct/example/gen
+      value: github.com/ssoor/protoc-gen-gostruct/example/gen
   # Don't modify any file option or field option for protovalidate. Without
   # this, generated Go will fail to compile.
   disable:

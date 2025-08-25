@@ -5,14 +5,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/piaofutong/protoc-gen-gostruct/internal/constants"
+	"github.com/ssoor/protoc-gen-gostruct/internal/constants"
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
-// Default values
+// 默认配置值
 const (
 	DefaultOmitEmpty       = false
 	DefaultGenerateConvert = false
+	DefaultGenerateStruct  = true
 	DefaultSourceRelative  = false
 )
 
@@ -23,11 +24,15 @@ type Config = Options
 type Options struct {
 	// 基础配置
 	OmitEmpty       bool   // 是否在json tag中包含omitempty
+	GenerateStruct  bool   // 是否生成结构体定义
 	GenerateConvert bool   // 是否生成转换方法
 	PbPackage       string // protoc生成的包路径，默认为当前包
 	OutputDir       string // 输出目录，默认为types
 	OutputPackage   string // 输出包路径，默认为 protoc 包路径
 	SourceRelative  bool   // 是否使用source_relative路径
+
+	// 自定义导入路径
+	TimeImportPath string
 
 	// 转换方法相关配置
 	PbPackageAlias string // protoc生成包的别名，默认为"gen"
@@ -42,10 +47,12 @@ type Options struct {
 func NewOptions() *Options {
 	return &Options{
 		OmitEmpty:       DefaultOmitEmpty,
+		GenerateStruct:  DefaultGenerateStruct,
 		GenerateConvert: DefaultGenerateConvert,
 		PbPackage:       "",
 		OutputDir:       constants.DefaultOutputDir,
 		OutputPackage:   constants.DefaultOutputPackage,
+		TimeImportPath:  constants.DefaultTimeImportPath,
 		SourceRelative:  DefaultSourceRelative,
 		PbPackageAlias:  "", // 不设置默认值，让别名管理器根据proto配置或包名自动生成
 	}
@@ -95,6 +102,8 @@ func (o *Options) setOption(key, value string) error {
 	switch key {
 	case constants.KeyOmitEmpty:
 		o.OmitEmpty = value == "true"
+	case constants.KeyStruct:
+		o.GenerateStruct = value == "true"
 	case constants.KeyConvert:
 		o.GenerateConvert = value == "true"
 	case constants.KeyPbPackage:
@@ -112,6 +121,8 @@ func (o *Options) setOption(key, value string) error {
 		} else {
 			o.SourceRelative = value == "true"
 		}
+	case constants.KeyTimeImportPath:
+		o.TimeImportPath = value
 	default:
 		// 忽略未知选项，保持兼容性
 		return nil
@@ -319,8 +330,8 @@ func (o *Options) toCamelCase(s string) string {
 	return strings.Join(parts, "")
 }
 
-// GetOutputPath 获取文件的输出包路径，用于跨包导入
-func (o *Options) GetOutputPath(file *descriptorpb.FileDescriptorProto) string {
+// GetOutputPackage 获取文件的输出包路径，用于跨包导入
+func (o *Options) GetOutputPackage(file *descriptorpb.FileDescriptorProto) string {
 	if file == nil {
 		return ""
 	}

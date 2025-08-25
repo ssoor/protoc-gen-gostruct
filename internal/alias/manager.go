@@ -5,11 +5,13 @@ import (
 	"path"
 	"strings"
 
+	"github.com/ssoor/protoc-gen-gostruct/internal/config"
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
 // Manager 包别名管理器
 type Manager struct {
+	opts           *config.Options
 	aliasMap       map[string]string // 导入路径 -> 别名
 	reverseMap     map[string]string // 别名 -> 导入路径
 	usedAliases    map[string]bool   // 已使用的别名
@@ -18,8 +20,9 @@ type Manager struct {
 }
 
 // NewManager 创建新的包别名管理器
-func NewManager() *Manager {
+func NewManager(opts *config.Options) *Manager {
 	return &Manager{
+		opts:           opts,
 		aliasMap:       make(map[string]string),
 		reverseMap:     make(map[string]string),
 		usedAliases:    make(map[string]bool),
@@ -41,22 +44,64 @@ func (m *Manager) GetAlias(importPath string) string {
 	return ""
 }
 
+type Import int
+
+const (
+	ImportTime Import = iota
+	ImportFmt
+	ImportPbTime
+)
+
 // AddImport 添加导入并返回别名
-func (m *Manager) AddImport(importPath string, preferredAlias string) string {
+func (m *Manager) AddImport(i Import) {
+	switch i {
+	case ImportFmt:
+		m.AddCustomImport(`"fmt"`, "fmt")
+	case ImportTime:
+		m.AddCustomImport(m.opts.TimeImportPath, "time")
+	case ImportPbTime:
+		m.AddCustomImport(`"google.golang.org/protobuf/types/known/timestamppb"`, "timestamppb")
+	}
+}
+
+// AddCustomImport 添加导入并返回别名
+func (m *Manager) AddCustomImport(path string, preferredAlias string) string {
 	// 如果已经存在，直接返回
-	if alias, exists := m.aliasMap[importPath]; exists {
+	if alias, exists := m.aliasMap[path]; exists {
 		return alias
 	}
 
 	// 生成别名
-	alias := m.generateAlias(importPath, preferredAlias)
+	alias := m.generateAlias(path, preferredAlias)
 
 	// 记录映射关系
-	m.aliasMap[importPath] = alias
-	m.reverseMap[alias] = importPath
+	m.aliasMap[path] = alias
+	m.reverseMap[alias] = path
 	m.usedAliases[alias] = true
 
 	return alias
+}
+
+// GetImports 获取所有导入语句
+func (m *Manager) GetImports() []string {
+	var imports []string
+	for importPath, alias := range m.aliasMap {
+		if importPath == "" {
+			continue
+		}
+
+		if importPath[0] != '"' {
+			importPath = fmt.Sprintf(`"%s"`, importPath)
+		}
+
+		if alias == m.extractPackageNameFromPath(importPath) {
+			imports = append(imports, fmt.Sprintf("%s %s", alias, importPath))
+		} else {
+			// 需要显式别名
+			imports = append(imports, fmt.Sprintf("%s %s", alias, importPath))
+		}
+	}
+	return imports
 }
 
 // generateAlias 生成包别名
@@ -112,29 +157,6 @@ func (m *Manager) generateUniqueAlias(baseAlias string) string {
 	}
 }
 
-// GetImports 获取所有导入语句
-func (m *Manager) GetImports() []string {
-	var imports []string
-	for importPath, alias := range m.aliasMap {
-		if importPath == "" {
-			continue
-		}
-
-		if importPath[0] != '"' {
-			importPath = fmt.Sprintf(`"%s"`, importPath)
-		}
-
-		if alias == m.extractPackageNameFromPath(importPath) {
-			// 别名与包名相同，不需要显式别名
-			imports = append(imports, importPath)
-		} else {
-			// 需要显式别名
-			imports = append(imports, fmt.Sprintf("%s %s", alias, importPath))
-		}
-	}
-	return imports
-}
-
 // Clear 清空所有别名
 func (m *Manager) Clear() {
 	m.aliasMap = make(map[string]string)
@@ -152,7 +174,7 @@ func (m *Manager) GetProtobufAlias(file *descriptorpb.FileDescriptorProto, typeN
 			goPackage := file.GetOptions().GetGoPackage()
 			importPath := m.extractOriginalPackageName(goPackage)
 			if importPath != "" {
-				m.AddImport(fmt.Sprintf(`"%s"`, importPath), m.pbPackageAlias)
+				m.AddCustomImport(fmt.Sprintf(`"%s"`, importPath), m.pbPackageAlias)
 				return m.pbPackageAlias
 			}
 		}
@@ -165,7 +187,7 @@ func (m *Manager) GetProtobufAlias(file *descriptorpb.FileDescriptorProto, typeN
 		if alias := m.extractAliasFromGoPackage(goPackage); alias != "" {
 			// 从go_package中提取到别名，添加导入并返回别名
 			importPath := m.extractOriginalPackageName(goPackage)
-			m.AddImport(fmt.Sprintf(`"%s"`, importPath), alias)
+			m.AddCustomImport(fmt.Sprintf(`"%s"`, importPath), alias)
 			return alias
 		}
 
@@ -176,7 +198,7 @@ func (m *Manager) GetProtobufAlias(file *descriptorpb.FileDescriptorProto, typeN
 			alias := parts[len(parts)-1]
 			// 确保别名是有效的Go标识符
 			alias = m.sanitizeAlias(alias)
-			m.AddImport(fmt.Sprintf(`"%s"`, importPath), alias)
+			m.AddCustomImport(fmt.Sprintf(`"%s"`, importPath), alias)
 			return alias
 		}
 	}

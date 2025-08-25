@@ -3,26 +3,26 @@ package comment
 import (
 	"strings"
 
-	"github.com/piaofutong/protoc-gen-gostruct/internal/constants"
+	"github.com/ssoor/protoc-gen-gostruct/internal/constants"
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
 // Parser 注释解析器
 type Parser struct {
-	comments map[string]string // 路径到注释的映射
-	messageComments map[string]string // 消息名到注释的映射
-	fieldComments map[string]map[string]string // 消息名->字段名->注释的映射
-	enumComments map[string]string // 枚举名到注释的映射
+	comments          map[string]string            // 路径到注释的映射
+	messageComments   map[string]string            // 消息名到注释的映射
+	fieldComments     map[string]map[string]string // 消息名->字段名->注释的映射
+	enumComments      map[string]string            // 枚举名到注释的映射
 	enumValueComments map[string]map[string]string // 枚举名->值名->注释的映射
 }
 
 // NewParser 创建新的注释解析器
 func NewParser() *Parser {
 	return &Parser{
-		comments: make(map[string]string),
-		messageComments: make(map[string]string),
-		fieldComments: make(map[string]map[string]string),
-		enumComments: make(map[string]string),
+		comments:          make(map[string]string),
+		messageComments:   make(map[string]string),
+		fieldComments:     make(map[string]map[string]string),
+		enumComments:      make(map[string]string),
 		enumValueComments: make(map[string]map[string]string),
 	}
 }
@@ -137,7 +137,7 @@ func (p *Parser) GetFieldInlineComment(parentMessage *descriptorpb.DescriptorPro
 	messageName := parentMessage.GetName()
 	if fieldComments, exists := p.fieldComments[messageName]; exists {
 		if comment, found := fieldComments[field.GetName()]; found {
-			return p.FormatInlineComment(comment)
+			return p.FormatComment(comment, "//")
 		}
 	}
 	return ""

@@ -1,14 +1,20 @@
 package codegen
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	"github.com/piaofutong/protoc-gen-gostruct/internal/alias"
-	"github.com/piaofutong/protoc-gen-gostruct/internal/config"
-	"github.com/piaofutong/protoc-gen-gostruct/internal/template"
+	validate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	// validate "buf.build/go/protovalidate"
+	"github.com/ssoor/protoc-gen-gostruct/internal/alias"
+	"github.com/ssoor/protoc-gen-gostruct/internal/comment"
+	"github.com/ssoor/protoc-gen-gostruct/internal/config"
+	"github.com/ssoor/protoc-gen-gostruct/internal/template"
 )
 
 // CodeGenerator 代码生成器
@@ -17,11 +23,12 @@ type CodeGenerator struct {
 	templateManager *template.TemplateManager
 	aliasManager    *alias.Manager
 	allFiles        []*descriptorpb.FileDescriptorProto
+	commentParser   *comment.Parser
 }
 
 // NewCodeGenerator 创建新的代码生成器
 func NewCodeGenerator(opts *config.Options) *CodeGenerator {
-	aliasManager := alias.NewManager()
+	aliasManager := alias.NewManager(opts)
 	// 设置用户配置的protobuf包别名
 	if opts.PbPackageAlias != "" {
 		aliasManager.SetPbPackageAlias(opts.PbPackageAlias)
@@ -31,6 +38,7 @@ func NewCodeGenerator(opts *config.Options) *CodeGenerator {
 		opts:            opts,
 		templateManager: template.NewTemplateManager(),
 		aliasManager:    aliasManager,
+		commentParser:   nil,
 	}
 }
 
@@ -38,6 +46,10 @@ func NewCodeGenerator(opts *config.Options) *CodeGenerator {
 func (cg *CodeGenerator) GenerateFile(file *descriptorpb.FileDescriptorProto) (string, error) {
 	// 清空别名管理器
 	cg.aliasManager.Clear()
+
+	// 初始化注释解析器
+	cg.commentParser = comment.NewParser()
+	cg.commentParser.LoadComments(file)
 
 	// 准备包信息
 	cg.opts.PreparePackageInfo(file)
@@ -88,12 +100,13 @@ func (cg *CodeGenerator) collectImports(file *descriptorpb.FileDescriptorProto) 
 	for _, message := range file.MessageType {
 		for _, field := range message.Field {
 			if field.GetTypeName() == ".google.protobuf.Timestamp" {
-				cg.aliasManager.AddImport(`"time"`, "time")
+				cg.aliasManager.AddImport(alias.ImportTime)
 			}
 		}
 	}
-	if cg.fileHasEnums(file) && cg.opts.GenerateConvert {
-		cg.aliasManager.AddImport(`"fmt"`, "fmt")
+	// 如果文件包含枚举，总是需要导入fmt包（用于String方法）
+	if cg.fileHasEnums(file) {
+		cg.aliasManager.AddImport(alias.ImportFmt)
 	}
 
 	// 确定是否需要为当前文件导入 protobuf 包
@@ -118,7 +131,7 @@ func (cg *CodeGenerator) collectImports(file *descriptorpb.FileDescriptorProto) 
 		if importPath != "" {
 			importPath = strings.Trim(importPath, `"`)
 			pbAlias := cg.aliasManager.GetProtobufAlias(file, "")
-			cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, importPath), pbAlias)
+			cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, importPath), pbAlias)
 		}
 	}
 
@@ -130,9 +143,13 @@ func (cg *CodeGenerator) collectImports(file *descriptorpb.FileDescriptorProto) 
 
 // collectMessageImports 收集消息的导入
 func (cg *CodeGenerator) collectMessageImports(message *descriptorpb.DescriptorProto, file *descriptorpb.FileDescriptorProto) {
-	for _, field := range message.Field {
-		if fieldType := field.GetTypeName(); fieldType != "" {
-			cg.addCrossPackageImportIfNeeded(fieldType, file)
+	// 注意：结构体字段的跨包导入由resolveCrossPackageType方法处理
+	// 这里只处理转换函数需要的protobuf包导入
+	if cg.opts.GenerateConvert {
+		for _, field := range message.Field {
+			if fieldType := field.GetTypeName(); fieldType != "" {
+				cg.addCrossPackageImportIfNeeded(fieldType, file)
+			}
 		}
 	}
 
@@ -166,11 +183,11 @@ func (cg *CodeGenerator) addCrossPackageImportIfNeeded(typeName string, currentF
 	}
 
 	// 只添加工具生成包的导入（用于New*和ToPB方法）
-	goImportPath := cg.opts.GetOutputPath(targetFile)
+	goImportPath := cg.opts.GetOutputPackage(targetFile)
 	if goImportPath != "" {
 		// 使用包名作为别名
 		goPackageName := cg.opts.GetGoPackageName(targetFile)
-		cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, goImportPath), goPackageName)
+		cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, goImportPath), goPackageName)
 	}
 }
 
@@ -230,18 +247,6 @@ func (cg *CodeGenerator) findFileByType(typeName string) *descriptorpb.FileDescr
 	for _, file := range cg.allFiles {
 		if cg.isTypeDefinedInFile(typeName, file) {
 			return file
-		}
-	}
-	return nil
-}
-
-// findMessageContainingField 查找包含指定字段的消息
-func (cg *CodeGenerator) findMessageContainingField(field *descriptorpb.FieldDescriptorProto) *descriptorpb.DescriptorProto {
-	for _, file := range cg.allFiles {
-		for _, message := range file.MessageType {
-			if msg := cg.findMessageContainingFieldInMessage(message, field); msg != nil {
-				return msg
-			}
 		}
 	}
 	return nil
@@ -359,20 +364,23 @@ func (cg *CodeGenerator) isMapEntryType(message *descriptorpb.DescriptorProto) b
 
 // generateEnum 生成枚举代码
 func (cg *CodeGenerator) generateEnum(enum *descriptorpb.EnumDescriptorProto, file *descriptorpb.FileDescriptorProto) (string, error) {
-	// 准备枚举数据
-	enumData, err := cg.prepareEnumData(enum, file)
-	if err != nil {
-		return "", err
-	}
-
-	// 生成枚举定义
-	enumCode, err := cg.templateManager.Execute("enum", enumData)
-	if err != nil {
-		return "", err
-	}
-
 	var finalCode strings.Builder
-	finalCode.WriteString(enumCode)
+
+	// 如果需要，生成枚举定义
+	if cg.opts.GenerateStruct {
+		// 准备枚举数据
+		enumData, err := cg.prepareEnumData(enum, file)
+		if err != nil {
+			return "", err
+		}
+
+		// 生成枚举定义
+		enumCode, err := cg.templateManager.Execute("enum", enumData)
+		if err != nil {
+			return "", err
+		}
+		finalCode.WriteString(enumCode)
+	}
 
 	// 如果需要，生成转换函数
 	if cg.opts.GenerateConvert {
@@ -393,7 +401,6 @@ func (cg *CodeGenerator) generateMessage(message *descriptorpb.DescriptorProto, 
 	}
 
 	var finalCode strings.Builder
-
 	// 首先生成嵌套的枚举类型
 	for _, nestedEnum := range message.EnumType {
 		enumCode, err := cg.generateEnum(nestedEnum, file)
@@ -404,19 +411,22 @@ func (cg *CodeGenerator) generateMessage(message *descriptorpb.DescriptorProto, 
 		finalCode.WriteString("\n")
 	}
 
-	// 准备结构体数据
-	structData, err := cg.prepareStructData(message, file)
-	if err != nil {
-		return "", err
-	}
+	// 如果需要，生成结构体定义
+	if cg.opts.GenerateStruct {
+		// 准备结构体数据
+		structData, err := cg.prepareStructData(message, file)
+		if err != nil {
+			return "", err
+		}
 
-	// 生成结构体定义
-	structCode, err := cg.templateManager.Execute("struct", structData)
-	if err != nil {
-		return "", err
+		// 生成结构体定义
+		structCode, err := cg.templateManager.Execute("struct", structData)
+		if err != nil {
+			return "", err
+		}
+		finalCode.WriteString(structCode)
+		finalCode.WriteString("\n")
 	}
-	finalCode.WriteString(structCode)
-	finalCode.WriteString("\n")
 
 	oneofCode, err := cg.generateOneOfFields(message, file)
 	if err != nil {
@@ -483,7 +493,7 @@ func (cg *CodeGenerator) prepareStructData(message *descriptorpb.DescriptorProto
 
 	return &template.StructData{
 		Name:    message.GetName(),
-		Comment: cg.formatComment(message.GetOptions().GetDeprecated(), "message", message.GetName()),
+		Comment: cg.commentParser.GetMessageComment(message),
 		Fields:  fields,
 	}, nil
 }
@@ -493,6 +503,14 @@ func (cg *CodeGenerator) generateFields(message *descriptorpb.DescriptorProto, f
 	var fields []template.FieldData
 	skipOneof := map[int32]bool{}
 	for _, field := range message.GetField() {
+		// if xx, err := getFieldValidationRules(field); err == nil {
+		// }
+
+		var rule *validate.FieldRules
+		if ext := proto.GetExtension(field.Options, validate.E_Field); ext != nil {
+			rule = ext.(*validate.FieldRules)
+		}
+
 		// 跳过真正的oneof字段，但保留proto3 optional字段（synthetic oneof）
 		if field.OneofIndex != nil {
 			if cg.fieldIsRealOneof(message, field) {
@@ -504,10 +522,22 @@ func (cg *CodeGenerator) generateFields(message *descriptorpb.DescriptorProto, f
 		if err != nil {
 			return nil, err
 		}
+		var commentStr, inlineCommentStr string
+		cmt := cg.commentParser.GetFieldComment(message, field)
+		if cmt != "" {
+			commentStr = strings.TrimSpace(cmt)
+		}
+		icmt := cg.commentParser.GetFieldInlineComment(message, field)
+		if icmt != "" {
+			inlineCommentStr = strings.TrimSpace(icmt)
+		}
 		fields = append(fields, template.FieldData{
-			Name: cg.getFieldName(field),
-			Type: goType,
-			Tag:  cg.generateFieldTag(field),
+			Name:          cg.getFieldName(field),
+			Type:          goType,
+			Tag:           cg.getFieldTag(field, rule),
+			Comment:       commentStr,
+			InlineComment: inlineCommentStr,
+			Required:      rule.GetRequired(),
 		})
 	}
 
@@ -686,7 +716,9 @@ return nil
 		})
 	}
 
+	alias := ""
 	newFuncData := &template.FunctionData{
+		StructPackage:    alias,
 		StructName:       message.GetName(),
 		PbTypeName:       pbMessageName,
 		PbPackageAlias:   pbPackageAlias,
@@ -694,6 +726,7 @@ return nil
 	}
 
 	toPbFuncData := &template.FunctionData{
+		StructPackage:    alias,
 		StructName:       message.GetName(),
 		PbTypeName:       pbMessageName,
 		PbPackageAlias:   pbPackageAlias,
@@ -877,10 +910,12 @@ func (cg *CodeGenerator) generateToDomainConversionWithMessage(field *descriptor
 		return cg.generateRepeatedToDomainConversion(field, file, fieldName)
 	}
 
+	x := xxx{cg: cg}
+	if x.Check(field, file, message) {
+		return x.ToDomainConversion(field, file, message, fmt.Sprintf("pb.Get%s()", fieldName))
+	}
+
 	if field.GetTypeName() != "" {
-		if field.GetTypeName() == ".google.protobuf.Timestamp" {
-			return fmt.Sprintf("pb.Get%s().AsTime().Local()", fieldName), nil
-		}
 		// Handle google.protobuf.Any and google.protobuf.Struct - these are already protobuf types
 		if field.GetTypeName() == ".google.protobuf.Any" || field.GetTypeName() == ".google.protobuf.Struct" {
 			return fmt.Sprintf("pb.Get%s()", fieldName), nil
@@ -908,13 +943,17 @@ func (cg *CodeGenerator) generateToDomainConversionWithMessage(field *descriptor
 		targetFile := cg.findFileByType(field.GetTypeName())
 		if targetFile != nil && cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(file) {
 			// Use tool-generated package for New* methods
-			goImportPath := cg.opts.GetOutputPath(targetFile)
-			goAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
+			goImportPath := cg.opts.GetOutputPackage(targetFile)
+			goAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
 			if goAlias != "" {
 				return fmt.Sprintf("%s.New%s(pb.Get%s())", goAlias, baseType, fieldName), nil
 			}
 		}
 		return fmt.Sprintf("New%s(pb.Get%s())", baseType, fieldName), nil
+	}
+
+	if field.OneofIndex != nil && !cg.fieldIsRealOneof(message, field) {
+		return fmt.Sprintf("pb.%s", fieldName), nil
 	}
 
 	return fmt.Sprintf("pb.Get%s()", fieldName), nil
@@ -936,11 +975,12 @@ func (cg *CodeGenerator) generateToPbConversionWithMessage(field *descriptorpb.F
 		return cg.generateRepeatedToPbConversion(field, file, fieldName)
 	}
 
+	x := xxx{cg: cg}
+	if x.Check(field, file, message) {
+		return x.ToPbConversion(field, file, message, fmt.Sprintf("p.%s", fieldName))
+	}
+
 	if field.GetTypeName() != "" {
-		if field.GetTypeName() == ".google.protobuf.Timestamp" {
-			cg.aliasManager.AddImport(`"google.golang.org/protobuf/types/known/timestamppb"`, "timestamppb")
-			return fmt.Sprintf("timestamppb.New(p.%s)", fieldName), nil
-		}
 		// Handle google.protobuf.Any and google.protobuf.Struct - these are already protobuf types
 		if field.GetTypeName() == ".google.protobuf.Any" || field.GetTypeName() == ".google.protobuf.Struct" {
 			return fmt.Sprintf("p.%s", fieldName), nil
@@ -971,59 +1011,10 @@ func (cg *CodeGenerator) generateToPbConversionWithMessage(field *descriptorpb.F
 	}
 
 	// proto3 optional字段需要处理
-	if field.OneofIndex != nil && !cg.fieldIsRealOneof(message, field) {
-		return fmt.Sprintf("&p.%s", fieldName), nil
-	}
+	// if field.OneofIndex != nil && !cg.fieldIsRealOneof(message, field) {
+	// 	return fmt.Sprintf("&p.%s", fieldName), nil
+	// }
 	return fmt.Sprintf("p.%s", fieldName), nil
-}
-
-// generateInnerToDomainConversion 生成 oneof 内部字段到领域模型的转换
-func (cg *CodeGenerator) generateInnerToDomainConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, sourceVar string) (string, error) {
-	if field.GetTypeName() != "" {
-		if field.GetTypeName() == ".google.protobuf.Timestamp" {
-			return fmt.Sprintf("func() time.Time { return %s.AsTime(); }()", sourceVar), nil
-		}
-		if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
-			resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
-			if err != nil {
-				return "", err
-			}
-			return fmt.Sprintf("%s(%s)", resolvedType, sourceVar), nil
-		}
-		resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
-		if err != nil {
-			return "", err
-		}
-		baseType := cg.baseTypeName(resolvedType)
-		// Check if this is a cross-package reference and add package prefix for New* function
-		targetFile := cg.findFileByType(field.GetTypeName())
-		if targetFile != nil && cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(file) {
-			// Use tool-generated package for New* methods
-			goImportPath := cg.opts.GetOutputPath(targetFile)
-			goAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
-			if goAlias != "" {
-				return fmt.Sprintf("%s.New%s(%s)", goAlias, baseType, sourceVar), nil
-			}
-		}
-		return fmt.Sprintf("New%s(%s)", baseType, sourceVar), nil
-	}
-	return sourceVar, nil
-}
-
-// generateInnerToPbConversion 生成 oneof 内部字段到 protobuf 的转换
-func (cg *CodeGenerator) generateInnerToPbConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, sourceVar string) (string, error) {
-	if field.GetTypeName() != "" {
-		if field.GetTypeName() == ".google.protobuf.Timestamp" {
-			cg.aliasManager.AddImport(`"google.golang.org/protobuf/types/known/timestamppb"`, "timestamppb")
-			return fmt.Sprintf("timestamppb.New(%s)", sourceVar), nil
-		}
-		if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
-			// For enum types, use ToPB() method
-			return fmt.Sprintf("%s.ToPB()", sourceVar), nil
-		}
-		return fmt.Sprintf("%s.ToPB()", sourceVar), nil
-	}
-	return sourceVar, nil
 }
 
 // isMapField 检查字段是否为 map
@@ -1112,8 +1103,8 @@ func (cg *CodeGenerator) generateMapToDomainConversion(field *descriptorpb.Field
 		targetFile := cg.findFileByType(valueField.GetTypeName())
 		if targetFile != nil && cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(file) {
 			// Use tool-generated package for New* methods
-			goImportPath := cg.opts.GetOutputPath(targetFile)
-			goAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
+			goImportPath := cg.opts.GetOutputPackage(targetFile)
+			goAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
 			if goAlias != "" {
 				valueConversion = fmt.Sprintf("%s.New%s(v)", goAlias, baseType)
 			} else {
@@ -1168,33 +1159,42 @@ func (cg *CodeGenerator) generateMapToPbConversion(field *descriptorpb.FieldDesc
 func (cg *CodeGenerator) generateRepeatedToDomainConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, fieldName string) (string, error) {
 	goType, _ := cg.getGoType(field, file)
 
+	x := xxx{cg: cg}
 	conversionLogic := "s[i] = v"
-	if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
-		resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
+	if x.Check(field, file, nil) {
+		logic, err := x.ToDomainConversion(field, file, nil, "v")
 		if err != nil {
 			return "", err
 		}
-		baseType := cg.baseTypeName(resolvedType)
-		// Check if this is a cross-package reference and add package prefix for New* function
-		targetFile := cg.findFileByType(field.GetTypeName())
-		if targetFile != nil && cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(file) {
-			// Use tool-generated package for New* methods
-			goImportPath := cg.opts.GetOutputPath(targetFile)
-			goAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
-			if goAlias != "" {
-				conversionLogic = fmt.Sprintf("s[i] = *%s.New%s(v)", goAlias, baseType)
+		conversionLogic = "s[i] = " + logic
+	} else {
+		if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
+			resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
+			if err != nil {
+				return "", err
+			}
+			baseType := cg.baseTypeName(resolvedType)
+			// Check if this is a cross-package reference and add package prefix for New* function
+			targetFile := cg.findFileByType(field.GetTypeName())
+			if targetFile != nil && cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(file) {
+				// Use tool-generated package for New* methods
+				goImportPath := cg.opts.GetOutputPackage(targetFile)
+				goAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
+				if goAlias != "" {
+					conversionLogic = fmt.Sprintf("s[i] = *%s.New%s(v)", goAlias, baseType)
+				} else {
+					conversionLogic = fmt.Sprintf("s[i] = *New%s(v)", baseType)
+				}
 			} else {
 				conversionLogic = fmt.Sprintf("s[i] = *New%s(v)", baseType)
 			}
-		} else {
-			conversionLogic = fmt.Sprintf("s[i] = *New%s(v)", baseType)
+		} else if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
+			resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
+			if err != nil {
+				return "", err
+			}
+			conversionLogic = fmt.Sprintf("s[i] = %s(v)", resolvedType)
 		}
-	} else if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
-		resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
-		if err != nil {
-			return "", err
-		}
-		conversionLogic = fmt.Sprintf("s[i] = %s(v)", resolvedType)
 	}
 
 	return fmt.Sprintf(`func() %s {
@@ -1209,16 +1209,198 @@ func (cg *CodeGenerator) generateRepeatedToDomainConversion(field *descriptorpb.
 	}()`, goType, fieldName, goType, fieldName, fieldName, conversionLogic), nil
 }
 
+type xx interface {
+	Check(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto) bool
+	ToPbConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, message *descriptorpb.DescriptorProto, refName string) (string, error)
+	ToDomainConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, message *descriptorpb.DescriptorProto, refName string) (string, error)
+
+	GetDomainType(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, parentMessage *descriptorpb.DescriptorProto) (string, error)
+}
+
+// generateInnerToDomainConversion 生成 oneof 内部字段到领域模型的转换
+func (cg *CodeGenerator) generateInnerToDomainConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, sourceVar string) (string, error) {
+	x := xxx{cg: cg}
+	if x.Check(field, file, nil) {
+		return x.ToDomainConversion(field, file, nil, sourceVar)
+	}
+
+	if field.GetTypeName() != "" {
+		if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
+			resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("%s(%s)", resolvedType, sourceVar), nil
+		}
+		resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
+		if err != nil {
+			return "", err
+		}
+		baseType := cg.baseTypeName(resolvedType)
+		// Check if this is a cross-package reference and add package prefix for New* function
+		targetFile := cg.findFileByType(field.GetTypeName())
+		if targetFile != nil && cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(file) {
+			// Use tool-generated package for New* methods
+			goImportPath := cg.opts.GetOutputPackage(targetFile)
+			goAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
+			if goAlias != "" {
+				return fmt.Sprintf("%s.New%s(%s)", goAlias, baseType, sourceVar), nil
+			}
+		}
+		return fmt.Sprintf("New%s(%s)", baseType, sourceVar), nil
+	}
+	return sourceVar, nil
+}
+
+// generateInnerToPbConversion 生成 oneof 内部字段到 protobuf 的转换
+func (cg *CodeGenerator) generateInnerToPbConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, sourceVar string) (string, error) {
+	x := xxx{cg: cg}
+	if x.Check(field, file, nil) {
+		return x.ToPbConversion(field, file, nil, sourceVar)
+	}
+
+	if field.GetTypeName() != "" {
+		if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
+			// For enum types, use ToPB() method
+			return fmt.Sprintf("%s.ToPB()", sourceVar), nil
+		}
+		return fmt.Sprintf("%s.ToPB()", sourceVar), nil
+	}
+	return sourceVar, nil
+}
+
+type xxx struct {
+	cg *CodeGenerator
+}
+
+func (*xxx) Check(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, message *descriptorpb.DescriptorProto) bool {
+	switch field.GetType() {
+	case descriptorpb.FieldDescriptorProto_TYPE_MESSAGE:
+
+		switch field.GetTypeName() {
+		case ".google.protobuf.Duration":
+			return true
+		case ".google.protobuf.Timestamp":
+			return true
+		}
+
+		return false
+	case descriptorpb.FieldDescriptorProto_TYPE_ENUM:
+		switch field.GetTypeName() {
+		case ".google.protobuf.FieldDescriptorProto.Type":
+			return true
+		}
+
+		return false
+	}
+
+	return false
+}
+
+func (x *xxx) ToPbConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, message *descriptorpb.DescriptorProto, refName string) (string, error) {
+	cg := x.cg
+
+	switch field.GetTypeName() {
+	case ".google.protobuf.Duration":
+		// Check if this is a cross-package reference and add package prefix for New* function
+		targetFile := cg.findFileByType(field.GetTypeName())
+		if targetFile != nil && cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(file) {
+			// Use tool-generated package for New* methods
+			goImportPath := cg.opts.GetOutputPackage(targetFile)
+			goAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, goImportPath), cg.opts.GetGoPackageName(targetFile))
+			if goAlias != "" {
+				return fmt.Sprintf("%s.New(%s.Duration())", goAlias, refName), nil
+			} else {
+				return fmt.Sprintf("New(%s.Duration())", refName), nil
+			}
+		} else {
+			return fmt.Sprintf("New(%s.Duration())", refName), nil
+		}
+	case ".google.protobuf.Timestamp":
+		cg.aliasManager.AddImport(alias.ImportPbTime)
+		return fmt.Sprintf("timestamppb.New(%s.Time())", refName), nil
+	case ".google.protobuf.FieldDescriptorProto.Type":
+		return fmt.Sprintf("%s.ToPB()", refName), nil
+	}
+
+	return "", errors.ErrUnsupported
+}
+
+func (x *xxx) ToDomainConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, message *descriptorpb.DescriptorProto, refName string) (string, error) {
+	// cg := x.cg
+
+	switch field.GetTypeName() {
+	case ".google.protobuf.Duration":
+		return fmt.Sprintf("time.Duration(%s)", refName), nil
+	case ".google.protobuf.Timestamp":
+		return fmt.Sprintf("time.Time(%s.AsTime().Local())", refName), nil
+	case ".google.protobuf.FieldDescriptorProto.Type":
+		return fmt.Sprintf("int64(%s)", refName), nil
+	}
+
+	return "", errors.ErrUnsupported
+}
+
+func (x *xxx) GetDomainType(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, parentMessage *descriptorpb.DescriptorProto) (string, error) {
+	cg := x.cg
+	var baseType string
+	var isPointer bool
+
+	switch field.GetTypeName() {
+	case ".google.protobuf.Timestamp":
+		cg.aliasManager.AddImport(alias.ImportTime)
+		baseType = "time.Time"
+		isPointer = false
+	case ".google.protobuf.Duration":
+		cg.aliasManager.AddImport(alias.ImportTime)
+		baseType = "time.Duration"
+		isPointer = false
+	case ".google.protobuf.FieldDescriptorProto.Type":
+		return "int64", nil
+	default:
+		resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
+		if err != nil {
+			return "", err
+		}
+		baseType = resolvedType
+		isPointer = field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE
+	}
+
+	if field.GetLabel() == descriptorpb.FieldDescriptorProto_LABEL_REPEATED {
+		return "[]" + baseType, nil
+	}
+
+	if isPointer {
+		return "*" + baseType, nil
+	}
+
+	return baseType, nil
+}
+
 // generateRepeatedToPbConversion 生成 repeated 到 protobuf 的转换
 func (cg *CodeGenerator) generateRepeatedToPbConversion(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto, fieldName string) (string, error) {
 	pbType := cg.getProtobufType(field, file)
 
+	x := xxx{cg: cg}
 	conversionLogic := "s[i] = v"
-	if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
-		conversionLogic = "s[i] = v.ToPB()"
-	} else if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
-		// For enum types in repeated fields, use ToPB() method
-		conversionLogic = "s[i] = v.ToPB()"
+	if x.Check(field, file, nil) {
+		logic, err := x.ToPbConversion(field, file, nil, "v")
+		if err != nil {
+			return "", err
+		}
+		conversionLogic = "s[i] = " + logic
+	} else {
+		if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
+			switch field.GetTypeName() {
+			case ".google.protobuf.Duration":
+				conversionLogic = "s[i] = time.Duration(v)"
+			default:
+				conversionLogic = "s[i] = v.ToPB()"
+			}
+		} else if field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_ENUM {
+			// For enum types in repeated fields, use ToPB() method
+			conversionLogic = "s[i] = v.ToPB()"
+		}
 	}
 
 	return fmt.Sprintf(`func() %s {
@@ -1419,19 +1601,18 @@ func (cg *CodeGenerator) getGoTypeWithMessage(field *descriptorpb.FieldDescripto
 	var baseType string
 	var isPointer bool
 
+	x := xxx{cg: cg}
+	if x.Check(field, file, parentMessage) {
+		return x.GetDomainType(field, file, parentMessage)
+	}
+
 	if field.GetTypeName() != "" {
-		if field.GetTypeName() == ".google.protobuf.Timestamp" {
-			cg.aliasManager.AddImport(`"time"`, "time")
-			baseType = "time.Time"
-			isPointer = false
-		} else {
-			resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
-			if err != nil {
-				return "", err
-			}
-			baseType = resolvedType
-			isPointer = field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE
+		resolvedType, err := cg.resolveCrossPackageType(field.GetTypeName(), file)
+		if err != nil {
+			return "", err
 		}
+		baseType = resolvedType
+		isPointer = field.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE
 	} else {
 		switch field.GetType() {
 		case descriptorpb.FieldDescriptorProto_TYPE_DOUBLE:
@@ -1467,6 +1648,17 @@ func (cg *CodeGenerator) getGoTypeWithMessage(field *descriptorpb.FieldDescripto
 		default:
 			return "", fmt.Errorf("unsupported field type: %v", field.GetType())
 		}
+
+		if field.OneofIndex != nil && !cg.fieldIsRealOneof(parentMessage, field) {
+			isPointer = true
+		}
+	}
+
+	switch file.GetSyntax() {
+	case "", "proto2":
+		if field.GetLabel() == descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL {
+			isPointer = true
+		}
 	}
 
 	if field.GetLabel() == descriptorpb.FieldDescriptorProto_LABEL_REPEATED {
@@ -1478,6 +1670,12 @@ func (cg *CodeGenerator) getGoTypeWithMessage(field *descriptorpb.FieldDescripto
 	}
 
 	return baseType, nil
+
+	xx := "nil" + file.GetSyntax() + "|"
+	if field.OneofIndex != nil {
+		xx = "ONEOFINDEX(" + strconv.Itoa(int(*field.OneofIndex)) + ")"
+	}
+	return baseType + "/*" + xx + "_" + field.GetTypeName() + "*/", nil
 }
 
 func (cg *CodeGenerator) getProtobufType(field *descriptorpb.FieldDescriptorProto, file *descriptorpb.FileDescriptorProto) string {
@@ -1520,7 +1718,7 @@ func (cg *CodeGenerator) getProtobufType(field *descriptorpb.FieldDescriptorProt
 			// 跨包类型，使用protobuf包别名
 			pbImportPath := cg.opts.GetProtobufImportPath(targetFile)
 			pbImportPath = strings.Trim(pbImportPath, `"`)
-			pbAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
+			pbAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
 			if pbAlias != "" {
 				baseType = "*" + pbAlias + "." + cg.getProtobufTypeName(field.GetTypeName())
 			} else {
@@ -1530,7 +1728,7 @@ func (cg *CodeGenerator) getProtobufType(field *descriptorpb.FieldDescriptorProt
 			// 同包类型，使用gen包别名
 			pbImportPath := cg.opts.GetProtobufImportPath(file)
 			pbImportPath = strings.Trim(pbImportPath, `"`)
-			pbAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
+			pbAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
 			if pbAlias != "" {
 				baseType = "*" + pbAlias + "." + cg.getProtobufTypeName(field.GetTypeName())
 			} else {
@@ -1544,7 +1742,7 @@ func (cg *CodeGenerator) getProtobufType(field *descriptorpb.FieldDescriptorProt
 			// 跨包类型，使用protobuf包别名
 			pbImportPath := cg.opts.GetProtobufImportPath(targetFile)
 			pbImportPath = strings.Trim(pbImportPath, `"`)
-			pbAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
+			pbAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
 			if pbAlias != "" {
 				baseType = pbAlias + "." + cg.getProtobufTypeName(field.GetTypeName())
 			} else {
@@ -1554,7 +1752,7 @@ func (cg *CodeGenerator) getProtobufType(field *descriptorpb.FieldDescriptorProt
 			// 同包类型，使用gen包别名
 			pbImportPath := cg.opts.GetProtobufImportPath(file)
 			pbImportPath = strings.Trim(pbImportPath, `"`)
-			pbAlias := cg.aliasManager.AddImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
+			pbAlias := cg.aliasManager.AddCustomImport(fmt.Sprintf(`"%s"`, pbImportPath), cg.extractPackageNameFromPath(pbImportPath, false))
 			if pbAlias != "" {
 				baseType = pbAlias + "." + cg.getProtobufTypeName(field.GetTypeName())
 			} else {
@@ -1577,11 +1775,22 @@ func (cg *CodeGenerator) getProtobufType(field *descriptorpb.FieldDescriptorProt
 	return baseType
 }
 
-func (cg *CodeGenerator) generateFieldTag(field *descriptorpb.FieldDescriptorProto) string {
+func (cg *CodeGenerator) getFieldTag(field *descriptorpb.FieldDescriptorProto, rule *validate.FieldRules) string {
 	tag := fmt.Sprintf(`json:"%s"`, field.GetName())
 	if cg.opts.OmitEmpty {
 		tag = fmt.Sprintf(`json:"%s,omitempty"`, field.GetName())
 	}
+
+	if rule != nil {
+		if rule.GetRequired() {
+			tag += ` validate:"required"`
+		}
+
+		for _, cel := range rule.GetCel() {
+			tag += ` cel:"` + cel.GetId() + `"`
+		}
+	}
+
 	return fmt.Sprintf("`%s`", tag)
 }
 
@@ -1597,10 +1806,10 @@ func (cg *CodeGenerator) resolveCrossPackageType(typeName string, currentFile *d
 	// 检查目标文件和当前文件是否在同一个 Go 包中
 	if cg.opts.GetGoPackageName(targetFile) != cg.opts.GetGoPackageName(currentFile) {
 		// 跨 Go 包，需要使用工具生成包的别名（用于结构体类型定义）
-		goImportPath := cg.opts.GetOutputPath(targetFile)
+		goImportPath := cg.opts.GetOutputPackage(targetFile)
 		// 使用包名作为首选别名，确保一致性
 		goPackageName := cg.opts.GetGoPackageName(targetFile)
-		alias := cg.aliasManager.AddImport(goImportPath, goPackageName)
+		alias := cg.aliasManager.AddCustomImport(goImportPath, goPackageName)
 		if alias != "" {
 			return fmt.Sprintf("%s.%s", alias, cg.baseTypeName(typeName)), nil
 		}

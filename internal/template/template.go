@@ -27,24 +27,23 @@ func (tm *TemplateManager) initTemplates() {
 
 package {{.PackageName}}
 
-{{if .Imports}}{{range .Imports}}import {{.}}
-{{end}}
+{{if .Imports}}import (
+	{{range .Imports}} {{.}}
+{{end}})
 {{end}}`)
 
 	// 结构体模板
-	tm.registerTemplate("struct", `// {{.Comment}}
-type {{.Name}} struct {
-{{range .Fields}}	{{.Name}} {{.Type}} {{.Tag}}
-{{end}}}
-`)
+	tm.registerTemplate("struct", `{{if .Comment}}{{.Comment}}{{end}}type {{.Name}} struct {
+{{range .Fields}}{{if .Name}}    {{.Name}} {{.Type}} {{.Tag}}{{if .InlineComment}}{{.InlineComment}}{{end}}
+{{end}}{{end}}}`)
 
 	// New函数模板
 	tm.registerTemplate("new_function", `// New{{.StructName}} 从protobuf消息创建{{.StructName}}
-func New{{.StructName}}(pb *{{.PbPackageAlias}}.{{.PbTypeName}}) *{{.StructName}} {
+func New{{.StructName}}(pb *{{.PbPackageAlias}}.{{.PbTypeName}}) *{{if .StructPackage}} {{.StructPackage}}.{{ end }}{{.StructName}} {
 	if pb == nil {
 		return nil
 	}
-	return &{{.StructName}}{
+	return &{{if .StructPackage}} {{.StructPackage}}.{{ end }}{{.StructName}}{
 {{range .FieldConversions}}		{{.Name}}: {{.Conversion}},
 {{end}}	}
 }
@@ -52,7 +51,7 @@ func New{{.StructName}}(pb *{{.PbPackageAlias}}.{{.PbTypeName}}) *{{.StructName}
 
 	// ToPB函数模板
 	tm.registerTemplate("topb_function", `// ToPB 转换为protobuf消息
-func (p *{{.StructName}}) ToPB() *{{.PbPackageAlias}}.{{.PbTypeName}} {
+func (p *{{if .StructPackage}} {{.StructPackage}}.{{ end }}{{.StructName}}) ToPB() *{{.PbPackageAlias}}.{{.PbTypeName}} {
 	if p == nil {
 		return nil
 	}
@@ -135,13 +134,17 @@ type StructData struct {
 
 // FieldData 字段模板数据
 type FieldData struct {
-	Name string
-	Type string
-	Tag  string
+	Name          string
+	Type          string
+	Tag           string
+	Comment       string // 块注释
+	InlineComment string // 行内注释
+	Required      bool
 }
 
 // FunctionData 函数模板数据
 type FunctionData struct {
+	StructPackage    string
 	StructName       string
 	PbPackageAlias   string
 	PbTypeName       string

@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package example;
 
-option go_package = "github.com/piaofutong/protoc-gen-gostruct/example/gen";
+option go_package = "github.com/ssoor/protoc-gen-gostruct/example/gen";
 
 // 状态枚举
 enum ComplexStatus {
